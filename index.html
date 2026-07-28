@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>cron 表达式解析工具</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --border: #e5e7eb;
+    --border-strong: #d1d5db;
+    --text: #1f2328;
+    --text-muted: #6b7280;
+    --text-faint: #9ca3af;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-soft: #eff6ff;
+    --danger: #dc2626;
+    --danger-soft: #fef2f2;
+    --success: #16a34a;
+    --success-soft: #f0fdf4;
+    --shadow: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+    --radius: 10px;
+  }
+  html.dark {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --border-strong: #484f58;
+    --text: #e6edf3;
+    --text-muted: #9198a1;
+    --text-faint: #6e7681;
+    --accent: #58a6ff;
+    --accent-hover: #79b8ff;
+    --accent-soft: #1a2332;
+    --danger: #f87171;
+    --danger-soft: #2a1a1c;
+    --success: #3fb950;
+    --success-soft: #13261d;
+    --shadow: 0 1px 3px rgba(0,0,0,.4);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---------- Header ---------- */
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 20px; background: var(--panel);
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 650; }
+  .logo .mark {
+    width: 30px; height: 30px; border-radius: 8px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, #2563eb, #7c3aed);
+    color: #fff; font-size: 15px; font-weight: 700; line-height: 1;
+  }
+  .logo .sub { font-size: 12px; color: var(--text-muted); font-weight: 400; }
+  .spacer { flex: 1; }
+
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel);
+    color: var(--text-muted); cursor: pointer;
+    display: grid; place-items: center; transition: all .15s;
+  }
+  .icon-btn:hover { color: var(--text); border-color: var(--border-strong); background: var(--bg); }
+  .icon-btn svg { width: 18px; height: 18px; }
+  header .icon-btn { border: none; background: transparent; }
+  header .icon-btn:hover { background: var(--bg); border-color: transparent; }
+
+  /* ---------- Toolbar ---------- */
+  .toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 10px 20px; background: var(--panel);
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 34px; padding: 0 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    font-size: 13px; cursor: pointer; transition: all .15s; white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--border-strong); background: var(--bg); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn svg { width: 15px; height: 15px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn.ghost { border-color: transparent; color: var(--text-muted); }
+  .btn.ghost:hover { background: var(--bg); color: var(--text); }
+  .divider { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+  .seg {
+    display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+  }
+  .seg button {
+    height: 34px; padding: 0 11px; border: 0; background: var(--panel);
+    color: var(--text-muted); font-size: 12.5px; cursor: pointer;
+    border-right: 1px solid var(--border); transition: all .15s;
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button:hover { background: var(--bg); color: var(--text); }
+  .seg button.active { background: var(--accent-soft); color: var(--accent); }
+
+  .stat { font-size: 12px; color: var(--text-muted); display: inline-flex; align-items: center; gap: 6px; }
+  .stat b { color: var(--text); font-weight: 600; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+  .dot.ok { background: var(--success); }
+
+  /* ---------- Main ---------- */
+  main { flex: 1; overflow: auto; padding: 18px 20px 60px; }
+  .container { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+
+  /* ---------- Input card ---------- */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .card-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    background: var(--bg); font-size: 13px; color: var(--text-muted);
+  }
+  .card-head b { color: var(--text); font-weight: 600; }
+  .card-body { padding: 16px; }
+
+  .input-wrap { position: relative; }
+  #cronInput {
+    width: 100%; font-family: "SF Mono", "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+    font-size: 22px; letter-spacing: 0.02em;
+    padding: 14px 16px; border-radius: 10px;
+    border: 1px solid var(--border-strong); background: var(--bg); color: var(--text);
+    outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  #cronInput:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  #cronInput.error { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+  #cronInput::placeholder { color: var(--text-faint); }
+  .input-meta {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 10px; font-size: 12px; color: var(--text-muted);
+  }
+  .error-msg {
+    color: var(--danger); font-size: 13px; margin-top: 10px;
+    display: flex; align-items: flex-start; gap: 6px; line-height: 1.6;
+  }
+  .error-msg svg { flex-shrink: 0; width: 16px; height: 16px; margin-top: 1px; }
+
+  /* ---------- Description ---------- */
+  .desc-box {
+    background: var(--accent-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .desc-box .icon {
+    width: 40px; height: 40px; border-radius: 10px;
+    background: linear-gradient(135deg, #2563eb, #7c3aed);
+    color: #fff; display: grid; place-items: center; flex-shrink: 0;
+  }
+  .desc-box .icon svg { width: 20px; height: 20px; }
+  .desc-box .text { font-size: 15px; line-height: 1.6; }
+  .desc-box .text strong { color: var(--text); font-size: 17px; }
+
+  /* ---------- Tables ---------- */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: var(--bg); color: var(--text-muted); font-weight: 600; font-size: 12px; }
+  tr:last-child td { border-bottom: none; }
+  td code {
+    font-family: "SF Mono", "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+    background: var(--bg); padding: 2px 6px; border-radius: 5px; font-size: 12px;
+  }
+  .muted { color: var(--text-muted); }
+
+  /* ---------- Next times list ---------- */
+  .time-list { list-style: none; margin: 0; padding: 0; }
+  .time-list li {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border-bottom: 1px solid var(--border);
+  }
+  .time-list li:last-child { border-bottom: none; }
+  .time-list .idx { color: var(--text-faint); font-size: 12px; width: 24px; }
+  .time-list .time { font-family: "SF Mono", "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace; font-size: 14px; }
+  .copy-mini {
+    opacity: 0;
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 8px; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--panel);
+    color: var(--text-muted); font-size: 11px; cursor: pointer;
+    transition: opacity .12s, background .12s, color .12s;
+  }
+  .time-list li:hover .copy-mini { opacity: 1; }
+  .copy-mini:hover { color: var(--accent); border-color: var(--accent); }
+  .copy-mini svg { width: 11px; height: 11px; }
+  .copy-mini.copied { color: var(--success); border-color: var(--success); opacity: 1; }
+  .empty-tip { color: var(--text-muted); font-size: 13px; padding: 20px; text-align: center; }
+
+  /* ---------- Quick reference ---------- */
+  .cheat-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 16px; cursor: pointer; user-select: none;
+    background: var(--bg); border-bottom: 1px solid var(--border);
+  }
+  .cheat-head:hover { background: var(--panel); }
+  .cheat-head .title { font-size: 14px; font-weight: 600; color: var(--text); }
+  .cheat-head .hint { font-size: 12px; color: var(--text-muted); }
+  .cheat-head .chevron { transition: transform .2s; color: var(--text-muted); }
+  .cheat-head.open .chevron { transform: rotate(180deg); }
+  .cheat-body { display: none; padding: 10px; }
+  .cheat-body.open { display: block; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 11px; margin: 5px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    font-size: 12.5px; cursor: pointer; transition: all .15s;
+  }
+  .chip:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .chip code { font-family: "SF Mono", "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace; font-size: 11.5px; color: var(--text-muted); }
+  .chip:hover code { color: var(--accent); }
+
+  /* ---------- Toast ---------- */
+  #toast {
+    position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--text); color: var(--panel);
+    padding: 9px 16px; border-radius: 8px; font-size: 13px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.2);
+    opacity: 0; pointer-events: none; transition: all .22s;
+    z-index: 200; display: flex; align-items: center; gap: 7px;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast svg { width: 15px; height: 15px; }
+
+  .hidden { display: none !important; }
+
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 6px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-faint); }
+
+  @media (max-width: 640px) {
+    header { padding: 12px 14px; }
+    .toolbar { padding: 8px 12px; gap: 6px; }
+    main { padding: 12px 12px 50px; }
+    .logo .sub { display: none; }
+    .btn { height: 32px; padding: 0 10px; font-size: 12.5px; }
+    #cronInput { font-size: 18px; padding: 12px 14px; }
+    .input-meta { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .copy-mini { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="mark">⏲</div>
+    <div>
+      cron 表达式解析工具
+      <div class="sub">人话翻译 · 未来触发时间表 · 字段分解</div>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <a class="icon-btn" href="https://github.com/wangruofeng/cron-viewer" target="_blank" rel="noopener noreferrer" title="查看 GitHub 源码" aria-label="GitHub 源码仓库">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.37.5 0 5.78 0 12.292c0 5.211 3.438 9.63 8.205 11.188.6.111.82-.254.82-.567 0-.28-.01-1.022-.015-2.005-3.338.711-4.042-1.582-4.042-1.582-.546-1.361-1.335-1.725-1.335-1.725-1.087-.731.084-.716.084-.716 1.205.082 1.838 1.215 1.838 1.215 1.07 1.803 2.809 1.282 3.495.981.108-.763.417-1.282.76-1.577-2.665-.295-5.466-1.309-5.466-5.827 0-1.287.465-2.339 1.235-3.164-.135-.297-.54-1.498.105-3.121 0 0 1.005-.316 3.3 1.209.96-.262 1.98-.392 3-.397 1.02.005 2.04.135 3 .397 2.28-1.525 3.285-1.209 3.285-1.209.645 1.623.24 2.824.12 3.121.765.825 1.23 1.877 1.23 3.164 0 4.53-2.805 5.527-5.475 5.817.42.354.81 1.077.81 2.182 0 1.578-.015 2.846-.015 3.229 0 .309.21.678.825.562C20.565 21.917 24 17.495 24 12.292 24 5.78 18.627.5 12 .5z"/></svg>
+  </a>
+  <button class="icon-btn" id="themeBtn" title="切换深浅色"></button>
+</header>
+
+<div class="toolbar">
+  <div class="seg" id="segMode">
+    <button data-mode="5">5 段</button>
+    <button data-mode="6">6 段（带秒）</button>
+  </div>
+
+  <div class="divider"></div>
+
+  <button class="btn" id="sampleBtn" title="随机填入一条常用表达式">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+    示例
+  </button>
+  <button class="btn" id="copyExprBtn">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+    复制表达式
+  </button>
+
+  <div class="spacer"></div>
+  <div class="stat" id="statBar">
+    <span class="dot" id="statDot"></span>
+    <span id="statText">无效</span>
+    <span>·</span>
+    <span id="statNext">—</span>
+  </div>
+</div>
+
+<main>
+  <div class="container">
+    <section class="card">
+      <div class="card-head">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+        <b>cron 表达式</b>
+        <span id="modeHint">分 时 日 月 周</span>
+      </div>
+      <div class="card-body">
+        <div class="input-wrap">
+          <input type="text" id="cronInput" placeholder="* * * * *" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="input-meta">
+          <span>支持 * 、 , 、 - 、 / 、数字、英文缩写（JAN-DEC / SUN-SAT）以及 @yearly 等宏</span>
+          <span id="expandedHint" class="muted hidden"></span>
+        </div>
+        <div class="error-msg hidden" id="errorBox">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span id="errorText"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="desc-box" id="descBox">
+      <div class="icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </div>
+      <div class="text" id="descText">在上方输入 cron 表达式，即可看到人话描述</div>
+    </section>
+
+    <section class="card" id="nextCard">
+      <div class="card-head">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <b>未来 10 次触发时间</b>
+        <span>本地时间</span>
+      </div>
+      <div class="card-body" id="nextBody">
+        <div class="empty-tip">等待有效表达式…</div>
+      </div>
+    </section>
+
+    <section class="card" id="fieldsCard">
+      <div class="card-head">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        <b>字段分解</b>
+      </div>
+      <div class="card-body" id="fieldsBody">
+        <div class="empty-tip">等待有效表达式…</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="cheat-head" id="cheatHead">
+        <div>
+          <div class="title">常用表达式速查</div>
+          <div class="hint">点击即可填入输入框</div>
+        </div>
+        <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+      <div class="cheat-body" id="cheatBody">
+        <div id="cheatChips"></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+/* =========================================================
+   cron 表达式解析工具
+   - 标准 5 段 / 6 段（带秒）实时解析
+   - 宏展开（@yearly / @monthly / @weekly / @daily / @hourly）
+   - 人话描述、未来触发时间表、字段分解
+   - 全部在浏览器本地完成，无后端、无依赖
+   ========================================================= */
+
+const $ = (s) => document.querySelector(s);
+const state = {
+  hasSeconds: false,
+  input: '* * * * *',
+  parsed: null,
+  error: null,
+};
+
+/* ---------- 常量：字段定义 ---------- */
+const MONTH_MAP = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+  jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+};
+const DOW_MAP = {
+  sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6,
+};
+const DOW_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const MACRO_MAP = {
+  '@yearly':    '0 0 1 1 *',
+  '@annually':  '0 0 1 1 *',
+  '@monthly':   '0 0 1 * *',
+  '@weekly':    '0 0 * * 0',
+  '@daily':     '0 0 * * *',
+  '@midnight':  '0 0 * * *',
+  '@hourly':    '0 * * * *',
+};
+
+/* 字段配置：name 用于报错，label 用于表格，range 用于校验 */
+function fieldSpecs(hasSeconds) {
+  const specs = [
+    { key: 'minute', name: '分钟', label: '分钟', min: 0, max: 59 },
+    { key: 'hour',   name: '小时', label: '小时', min: 0, max: 23 },
+    { key: 'day',    name: '日期', label: '日期', min: 1, max: 31 },
+    { key: 'month',  name: '月份', label: '月份', min: 1, max: 12, names: MONTH_MAP },
+    { key: 'dow',    name: '星期', label: '星期', min: 0, max: 6, names: DOW_MAP, dow7: true },
+  ];
+  if (hasSeconds) {
+    specs.unshift({ key: 'second', name: '秒钟', label: '秒钟', min: 0, max: 59 });
+  }
+  return specs;
+}
+
+/* ---------- 通用工具 ---------- */
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function pad(n) { return String(n).padStart(2, '0'); }
+function formatDate(d) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${DOW_NAMES[d.getDay()]}`;
+}
+function formatTime(d) {
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function formatDateShort(d) {
+  return `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+}
+
+let toastTimer;
+function showToast(msg, ok = true) {
+  const t = $('#toast');
+  t.innerHTML = (ok
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+  ) + '<span>' + escapeHtml(msg) + '</span>';
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  document.body.removeChild(ta);
+  return ok;
+}
+async function copyAndToast(text, msg) {
+  if (await copyText(text)) showToast(msg);
+  else showToast('复制失败', false);
+}
+
+/* ---------- cron 解析核心 ---------- */
+function expandMacro(input) {
+  const key = input.toLowerCase();
+  return MACRO_MAP[key] || null;
+}
+
+function parseValue(token, spec) {
+  token = token.trim();
+  if (!token) throw new Error(`空值`);
+  let val;
+  if (spec.names && spec.names[token.toLowerCase()] !== undefined) {
+    val = spec.names[token.toLowerCase()];
+  } else {
+    if (!/^-?\d+$/.test(token)) throw new Error(`'${token}' 不是有效数值`);
+    val = parseInt(token, 10);
+  }
+  if (spec.dow7 && val === 7) val = 0; // 周日允许写成 7
+  if (val < spec.min || val > spec.max) {
+    throw new Error(`'${token}' 超出 ${spec.min}-${spec.max}`);
+  }
+  return val;
+}
+
+function parseField(part, spec) {
+  part = part.trim();
+  if (!part) throw new Error('字段为空');
+  const values = new Set();
+  const items = part.split(',');
+  for (const item of items) {
+    const trimmed = item.trim();
+    if (!trimmed) throw new Error(`'${item}' 格式无效`);
+    let [base, stepStr] = trimmed.split('/');
+    let step = 1;
+    if (stepStr !== undefined) {
+      if (!/^\d+$/.test(stepStr)) throw new Error(`步长 '${stepStr}' 必须是正整数`);
+      step = parseInt(stepStr, 10);
+      if (step <= 0) throw new Error(`步长必须是正整数`);
+    }
+    let start, end;
+    if (base.trim() === '*') {
+      start = spec.min; end = spec.max;
+    } else if (base.includes('-')) {
+      const [a, b] = base.split('-');
+      start = parseValue(a, spec); end = parseValue(b, spec);
+      if (start > end) throw new Error(`范围 '${base}' 起始不能大于结束`);
+    } else {
+      start = parseValue(base, spec); end = start;
+    }
+    for (let v = start; v <= end; v += step) values.add(v);
+  }
+  return Array.from(values).sort((a, b) => a - b);
+}
+
+function parseCron(input, hasSeconds) {
+  const raw = (input || '').trim();
+  if (!raw) return { ok: false, error: '请输入 cron 表达式' };
+
+  let expanded = null;
+  let parts;
+  let isMacro = false;
+
+  if (raw.startsWith('@')) {
+    const macro = expandMacro(raw);
+    if (!macro) return { ok: false, error: `不支持的宏 '${raw}'` };
+    expanded = macro;
+    isMacro = true;
+    if (hasSeconds) expanded = '0 ' + expanded;
+    parts = expanded.split(/\s+/);
+  } else {
+    parts = raw.split(/\s+/);
+  }
+
+  const expected = hasSeconds ? 6 : 5;
+  if (parts.length !== expected) {
+    return {
+      ok: false,
+      error: `需要 ${expected} 段，实际得到 ${parts.length} 段（当前为 ${hasSeconds ? '6 段（带秒）' : '5 段'}模式）`,
+    };
+  }
+
+  const specs = fieldSpecs(hasSeconds);
+  const fields = {};
+  for (let i = 0; i < specs.length; i++) {
+    const spec = specs[i];
+    try {
+      fields[spec.key] = parseField(parts[i], spec);
+    } catch (err) {
+      const segName = spec.name;
+      return {
+        ok: false,
+        error: `第 ${i + 1} 段（${segName}）：${err.message}`,
+      };
+    }
+  }
+
+  return { ok: true, fields, expanded, isMacro, raw, hasSeconds };
+}
+
+/* ---------- 触发匹配与计算 ---------- */
+function isAllValues(values, spec) {
+  return values.length === (spec.max - spec.min + 1);
+}
+
+function dayMatches(date, fields, specs) {
+  const daySpec = specs.find(s => s.key === 'day');
+  const dowSpec = specs.find(s => s.key === 'dow');
+  const domAll = isAllValues(fields.day, daySpec);
+  const dowAll = isAllValues(fields.dow, dowSpec);
+  const domOk = domAll || fields.day.includes(date.getDate());
+  const dowOk = dowAll || fields.dow.includes(date.getDay());
+  if (domAll && dowAll) return true;
+  if (domAll) return dowOk;
+  if (dowAll) return domOk;
+  return domOk || dowOk;
+}
+
+function findNextTrigger(fields, hasSeconds, after, specs) {
+  const next = new Date(after);
+  next.setMilliseconds(0);
+  // 找严格晚于 after 的下一个触发点：分钟模式跳到下一分钟整，秒模式跳到下一秒
+  if (!hasSeconds) {
+    next.setSeconds(0);
+    next.setMinutes(next.getMinutes() + 1);
+  } else {
+    next.setSeconds(next.getSeconds() + 1);
+  }
+
+  const limit = new Date(after);
+  limit.setFullYear(limit.getFullYear() + 4);
+
+  // 最多尝试 4 年左右的“大步”迭代
+  let guard = 0;
+  const maxGuard = 4 * 366 * 24 * 60 * 2;
+  while (next <= limit && guard < maxGuard) {
+    guard++;
+
+    // 月：先重置日期再设月份，避免 1 月 31 日直接跳到 3 月
+    if (!fields.month.includes(next.getMonth() + 1)) {
+      const y = next.getFullYear();
+      const m = next.getMonth();
+      next.setFullYear(y, m + 1, 1);
+      next.setHours(0); next.setMinutes(0); next.setSeconds(0);
+      continue;
+    }
+
+    // 日 / 星期
+    if (!dayMatches(next, fields, specs)) {
+      next.setDate(next.getDate() + 1);
+      next.setHours(0); next.setMinutes(0); next.setSeconds(0);
+      continue;
+    }
+
+    // 时
+    if (!fields.hour.includes(next.getHours())) {
+      next.setHours(next.getHours() + 1);
+      next.setMinutes(0); next.setSeconds(0);
+      continue;
+    }
+
+    // 分
+    if (!fields.minute.includes(next.getMinutes())) {
+      next.setMinutes(next.getMinutes() + 1);
+      next.setSeconds(0);
+      continue;
+    }
+
+    // 秒
+    if (hasSeconds && !fields.second.includes(next.getSeconds())) {
+      next.setSeconds(next.getSeconds() + 1);
+      continue;
+    }
+
+    return next;
+  }
+  return null;
+}
+
+function computeNextTimes(fields, hasSeconds, count = 10, start = Date.now()) {
+  const specs = fieldSpecs(hasSeconds);
+  const times = [];
+  let cursor = new Date(start);
+  const limit = new Date(start);
+  limit.setFullYear(limit.getFullYear() + 4);
+
+  while (times.length < count) {
+    const next = findNextTrigger(fields, hasSeconds, cursor, specs);
+    if (!next || next > limit) break;
+    times.push(next);
+    cursor = new Date(next);
+  }
+  return times;
+}
+
+/* ---------- 人话描述 ---------- */
+function describeCron(parsed) {
+  const { fields, hasSeconds } = parsed;
+  const specs = fieldSpecs(hasSeconds);
+  const all = {};
+  specs.forEach(s => all[s.key] = isAllValues(fields[s.key], s));
+
+  // 全 *：每秒 / 每分钟
+  if (Object.values(all).every(Boolean)) {
+    return hasSeconds ? '每秒执行' : '每分钟执行';
+  }
+
+  // 仅分钟有步长
+  if (fields.minute.length > 1 && all.hour && all.day && all.month && all.dow) {
+    const step = fields.minute[1] - fields.minute[0];
+    if (fields.minute.every((v, i, arr) => i === 0 || v - arr[i - 1] === step)) {
+      if (fields.minute[0] === 0) return `每 ${step} 分钟执行`;
+      return `每 ${step} 分钟执行（从第 ${fields.minute[0]} 分钟开始）`;
+    }
+  }
+
+  // 仅秒钟有步长
+  if (hasSeconds && all.minute && all.hour && all.day && all.month && all.dow && fields.second.length > 1) {
+    const step = fields.second[1] - fields.second[0];
+    if (fields.second.every((v, i, arr) => i === 0 || v - arr[i - 1] === step)) {
+      if (fields.second[0] === 0) return `每 ${step} 秒执行`;
+      return `每 ${step} 秒执行（从第 ${fields.second[0]} 秒开始）`;
+    }
+  }
+
+  // 每天固定时间
+  if (fields.minute.length === 1 && fields.hour.length === 1 && all.day && all.month && all.dow) {
+    return `每天 ${pad(fields.hour[0])}:${pad(fields.minute[0])} 执行`;
+  }
+
+  // 每周固定星期几
+  if (fields.minute.length === 1 && fields.hour.length === 1 && all.day && all.month && !all.dow) {
+    const days = fields.dow.map(d => DOW_NAMES[d]).join('、');
+    return `每周 ${days} ${formatTime({ getHours: () => fields.hour[0], getMinutes: () => fields.minute[0] })} 执行`;
+  }
+
+  // 每月固定日期
+  if (fields.minute.length === 1 && fields.hour.length === 1 && fields.day.length === 1 && all.month && all.dow) {
+    return `每月 ${fields.day[0]} 号 ${pad(fields.hour[0])}:${pad(fields.minute[0])} 执行`;
+  }
+
+  // 每年固定月日
+  if (fields.minute.length === 1 && fields.hour.length === 1 && fields.day.length === 1 && fields.month.length === 1 && all.dow) {
+    return `每年 ${fields.month[0]} 月 ${fields.day[0]} 日 ${pad(fields.hour[0])}:${pad(fields.minute[0])} 执行`;
+  }
+
+  // 工作日
+  if (fields.minute.length === 1 && fields.hour.length === 1 && all.day && all.month &&
+      fields.dow.length === 5 && fields.dow.join(',') === '1,2,3,4,5') {
+    return `工作日 ${pad(fields.hour[0])}:${pad(fields.minute[0])} 执行`;
+  }
+
+  // 每小时第 N 分钟
+  if (fields.minute.length === 1 && all.hour && all.day && all.month && all.dow) {
+    return `每小时第 ${fields.minute[0]} 分钟执行`;
+  }
+
+  // 通用 fallback
+  const parts = [];
+  if (!all.month) parts.push(`${fields.month.length} 个月份`);
+  if (!all.day) parts.push(`${fields.day.length} 个日期`);
+  if (!all.dow) parts.push(`${fields.dow.map(d => DOW_NAMES[d]).join('、')}`);
+  if (!all.hour) parts.push(`${fields.hour.length} 个小时`);
+  if (!all.minute) parts.push(`${fields.minute.length} 个分钟`);
+  if (hasSeconds && !all.second) parts.push(`${fields.second.length} 个秒钟`);
+  return parts.join('，') || '按配置执行';
+}
+
+/* ---------- 字段含义 ---------- */
+function describeValues(values, spec) {
+  if (values.length === spec.max - spec.min + 1) {
+    return '每分钟'; // 后续按字段名替换
+  }
+  if (values.length <= 6) {
+    if (spec.names) {
+      // 月份或星期：还原英文缩写
+      const names = values.map(v => {
+        const entry = Object.entries(spec.names).find(([, n]) => n === v);
+        return entry ? `${v}（${entry[0].toUpperCase()}）` : String(v);
+      });
+      return names.join('、');
+    }
+    return values.join('、');
+  }
+  if (values.length > 1) {
+    const step = values[1] - values[0];
+    const isArithmetic = values.every((v, i, arr) => i === 0 || v - arr[i - 1] === step);
+    if (isArithmetic && step > 1) {
+      return `${values[0]} 到 ${values[values.length - 1]}，每隔 ${step}（共 ${values.length} 项）`;
+    }
+  }
+  return `${values[0]} 到 ${values[values.length - 1]}（共 ${values.length} 项）`;
+}
+
+function fieldMeaning(part, values, spec) {
+  if (part === '*') {
+    const map = { second: '每秒', minute: '每分钟', hour: '每小时', day: '每天', month: '每月', dow: '每天' };
+    return map[spec.key] || '任意';
+  }
+  const desc = describeValues(values, spec);
+  if (spec.key === 'second') return `指定秒：${desc}`;
+  if (spec.key === 'minute') return `指定分钟：${desc}`;
+  if (spec.key === 'hour') return `指定小时：${desc}`;
+  if (spec.key === 'day') return `指定日期：${desc}`;
+  if (spec.key === 'month') return `指定月份：${desc}`;
+  if (spec.key === 'dow') return `指定星期：${desc}`;
+  return desc;
+}
+
+/* ---------- 相对时间 ---------- */
+function relativeTime(date) {
+  const diff = date.getTime() - Date.now();
+  const abs = Math.abs(diff);
+  const sec = Math.floor(abs / 1000);
+  const min = Math.floor(sec / 60);
+  const hr = Math.floor(min / 60);
+  const day = Math.floor(hr / 24);
+  if (diff < 0) {
+    if (sec < 60) return '刚刚';
+    if (min < 60) return `${min} 分钟前`;
+    if (hr < 24) return `${hr} 小时前`;
+    return `${day} 天前`;
+  }
+  if (sec < 60) return `${sec} 秒后`;
+  if (min < 60) return `${min} 分钟后`;
+  if (hr < 24) return `${hr} 小时后`;
+  return `${day} 天后`;
+}
+
+/* ---------- 渲染 ---------- */
+function renderNextTimes(times) {
+  const body = $('#nextBody');
+  if (!times.length) {
+    body.innerHTML = '<div class="empty-tip">近 4 年无触发</div>';
+    return;
+  }
+  const ul = document.createElement('ul');
+  ul.className = 'time-list';
+  times.forEach((d, i) => {
+    const li = document.createElement('li');
+    const text = formatDate(d);
+    li.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="idx">#${i + 1}</span>
+        <span class="time">${escapeHtml(text)}</span>
+      </div>
+      <button class="copy-mini" title="复制时间">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        复制
+      </button>`;
+    const btn = li.querySelector('.copy-mini');
+    btn.addEventListener('click', async () => {
+      if (await copyText(text)) {
+        btn.classList.add('copied');
+        btn.innerHTML = '已复制';
+        showToast('已复制时间');
+        setTimeout(() => {
+          btn.classList.remove('copied');
+          btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> 复制`;
+        }, 1200);
+      }
+    });
+    ul.appendChild(li);
+  });
+  body.innerHTML = '';
+  body.appendChild(ul);
+}
+
+function renderFields(parsed) {
+  const body = $('#fieldsBody');
+  const specs = fieldSpecs(parsed.hasSeconds);
+  let parts;
+  if (parsed.isMacro) {
+    parts = (parsed.expanded || '').split(/\s+/);
+  } else {
+    parts = parsed.raw.split(/\s+/);
+  }
+
+  const table = document.createElement('table');
+  const thead = document.createElement('thead');
+  thead.innerHTML = '<tr><th>段名</th><th>原始值</th><th>含义</th></tr>';
+  table.appendChild(thead);
+  const tbody = document.createElement('tbody');
+  specs.forEach((spec, i) => {
+    const part = parts[i] || '';
+    const values = parsed.fields[spec.key];
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${escapeHtml(spec.label)}</td>
+      <td><code>${escapeHtml(part)}</code></td>
+      <td>${escapeHtml(fieldMeaning(part, values, spec))}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  body.innerHTML = '';
+  body.appendChild(table);
+}
+
+function updateUI() {
+  const input = $('#cronInput').value;
+  state.input = input;
+  state.parsed = null;
+  state.error = null;
+
+  const parsed = parseCron(input, state.hasSeconds);
+  const inputEl = $('#cronInput');
+  const errorBox = $('#errorBox');
+  const errorText = $('#errorText');
+  const descText = $('#descText');
+  const expandedHint = $('#expandedHint');
+  const statDot = $('#statDot');
+  const statText = $('#statText');
+  const statNext = $('#statNext');
+
+  if (!parsed.ok) {
+    state.error = parsed.error;
+    inputEl.classList.add('error');
+    errorBox.classList.remove('hidden');
+    errorText.textContent = parsed.error;
+    descText.textContent = '表达式无效，请检查格式';
+    statDot.classList.remove('ok');
+    statText.textContent = '无效';
+    statNext.textContent = '—';
+    $('#nextBody').innerHTML = '<div class="empty-tip">表达式无效，无法计算未来时间</div>';
+    $('#fieldsBody').innerHTML = '<div class="empty-tip">表达式无效，无法分解字段</div>';
+    expandedHint.classList.add('hidden');
+    return;
+  }
+
+  state.parsed = parsed;
+  inputEl.classList.remove('error');
+  errorBox.classList.add('hidden');
+
+  if (parsed.isMacro && parsed.expanded) {
+    expandedHint.textContent = `宏展开：${parsed.expanded}`;
+    expandedHint.classList.remove('hidden');
+  } else {
+    expandedHint.classList.add('hidden');
+  }
+
+  const desc = describeCron(parsed);
+  descText.textContent = desc;
+
+  const times = computeNextTimes(parsed.fields, parsed.hasSeconds, 10);
+  renderNextTimes(times);
+  renderFields(parsed);
+
+  statDot.classList.add('ok');
+  statText.textContent = '有效';
+  if (times.length) {
+    statNext.textContent = `下次：${relativeTime(times[0])}`;
+  } else {
+    statNext.textContent = '近 4 年无触发';
+  }
+}
+
+let debounceTimer;
+function scheduleUpdate() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(updateUI, 150);
+}
+
+/* ---------- 速查 ---------- */
+const QUICK_REFS = [
+  { label: '每 5 分钟', expr: '*/5 * * * *' },
+  { label: '每小时', expr: '0 * * * *' },
+  { label: '每天零点', expr: '0 0 * * *' },
+  { label: '工作日 9 点', expr: '0 9 * * MON-FRI' },
+  { label: '每月 1 号', expr: '0 0 1 * *' },
+  { label: '每周一', expr: '0 0 * * 1' },
+  { label: '每周日', expr: '0 0 * * 0' },
+  { label: '每年 1 月 1 日 0 点', expr: '0 0 1 1 *' },
+  { label: '每月 1 日和 15 日 0 点', expr: '0 0 1,15 * *' },
+  { label: '每天 9 点到 18 点每 30 分钟', expr: '0/30 9-17 * * *' },
+  { label: '每 10 秒', expr: '*/10 * * * * *', seconds: true },
+  { label: '每小时第 30 分钟', expr: '30 * * * *' },
+];
+
+function renderQuickRefs() {
+  const wrap = $('#cheatChips');
+  wrap.innerHTML = '';
+  QUICK_REFS.forEach(ref => {
+    const chip = document.createElement('button');
+    chip.className = 'chip';
+    chip.innerHTML = `${escapeHtml(ref.label)} <code>${escapeHtml(ref.expr)}</code>`;
+    chip.addEventListener('click', () => {
+      const needSix = !!ref.seconds;
+      if (needSix !== state.hasSeconds) {
+        state.hasSeconds = needSix;
+        updateModeButtons();
+      }
+      $('#cronInput').value = ref.expr;
+      updateUI();
+      showToast(`已填入：${ref.label}`);
+    });
+    wrap.appendChild(chip);
+  });
+}
+
+function updateModeButtons() {
+  document.querySelectorAll('#segMode button').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === (state.hasSeconds ? '6' : '5'));
+  });
+  $('#modeHint').textContent = state.hasSeconds ? '秒 分 时 日 月 周' : '分 时 日 月 周';
+}
+
+/* ---------- 事件绑定 ---------- */
+$('#cronInput').addEventListener('input', scheduleUpdate);
+
+document.querySelectorAll('#segMode button').forEach(b => {
+  b.addEventListener('click', () => {
+    state.hasSeconds = b.dataset.mode === '6';
+    updateModeButtons();
+    updateUI();
+  });
+});
+
+$('#sampleBtn').addEventListener('click', () => {
+  const ref = QUICK_REFS[Math.floor(Math.random() * QUICK_REFS.length)];
+  if (ref.seconds !== state.hasSeconds) {
+    state.hasSeconds = !!ref.seconds;
+    updateModeButtons();
+  }
+  $('#cronInput').value = ref.expr;
+  updateUI();
+  showToast(`已示例：${ref.label}`);
+});
+
+$('#copyExprBtn').addEventListener('click', () => {
+  const val = $('#cronInput').value;
+  if (!val) { showToast('没有可复制的表达式', false); return; }
+  copyAndToast(val, '已复制表达式');
+});
+
+$('#cheatHead').addEventListener('click', () => {
+  $('#cheatHead').classList.toggle('open');
+  $('#cheatBody').classList.toggle('open');
+});
+
+/* 主题切换 */
+const themeBtn = $('#themeBtn');
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+function setTheme(dark) {
+  document.documentElement.classList.toggle('dark', dark);
+  themeBtn.innerHTML = dark ? SUN : MOON;
+  themeBtn.title = dark ? '切换到浅色' : '切换到深色';
+  try { localStorage.setItem('cron-theme', dark ? 'dark' : 'light'); } catch {}
+}
+themeBtn.addEventListener('click', () => setTheme(!document.documentElement.classList.contains('dark')));
+try {
+  const saved = localStorage.getItem('cron-theme');
+  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  setTheme(saved ? saved === 'dark' : prefersDark);
+} catch { setTheme(false); }
+
+/* ---------- 初始化 ---------- */
+updateModeButtons();
+renderQuickRefs();
+$('#cronInput').value = '* * * * *';
+updateUI();
+</script>
+</body>
+</html>
